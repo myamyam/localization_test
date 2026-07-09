@@ -8,8 +8,7 @@ using Newtonsoft.Json.Linq;
 
 public class TranscriptionUDPReceiver : MonoBehaviour
 {
-    public string serverIP = "192.168.0.32"; // PC의 IP (필요시)
-    public int port = 9091; // 텍스트 전용 포트
+    public int port = 9091; // 의성어 전사 전용 포트
 
     private UdpClient client;
     private IPEndPoint remoteEndPoint;
@@ -49,13 +48,13 @@ public class TranscriptionUDPReceiver : MonoBehaviour
         {
             try
             {
-                // JSON에서 text 필드만 추출하여 화면에 표시
                 JObject o = JObject.Parse(lastReceivedPacket);
-                string text = o["text"]?.ToString();
+                string text = o["caption"]?.ToString();
 
                 if (!string.IsNullOrEmpty(text))
                 {
-                    TranscriptionDisplay.instance.DisplaySimpleText(text);
+                    // UI 컴포넌트의 Transcription 영역만 업데이트
+                    TranscriptionDisplay.instance.UpdateTranscription(text);
                 }
             }
             catch (Exception e) { Debug.LogWarning("JSON Error: " + e.Message); }

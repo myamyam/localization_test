@@ -5,59 +5,156 @@ public class TranscriptionDisplay : MonoBehaviour
 {
     public static TranscriptionDisplay instance;
 
-    [Header("UI Settings")]
+    [Header("Prefab Settings")]
     public GameObject textBubblePrefab;
-    public float distance = 2.0f; // 카메라로부터의 거리
-    public Vector3 offset = new Vector3(0, -0.3f, 0); // 위치 미세 조정
 
-    [Header("HUD Settings")]
-    public float followSpeed = 5.0f;
+    [Header("Layout Settings")]
+    public float boxWidth = 900f;
+    public float yOffset = -200f;
+    public float canvasDistance = 1.2f;
+    public float fadeDuration = 2.0f;
 
     private GameObject activeBubble;
-    private TextMeshProUGUI textComponent;
+    private RectTransform bubbleRect;
+    private Transform canvasTransform;
+    private Canvas targetCanvas;
 
-    void Awake() => instance = this;
+    private TextMeshProUGUI identityText;
+    private TextMeshProUGUI transcriptionText;
+    private RectTransform arrowIcon;
 
-    public void DisplaySimpleText(string content)
+    private float arrowTimer = 0f;
+    void Awake()
     {
-        // 1. 프리팹이 없으면 생성
-        if (activeBubble == null)
-        {
-            activeBubble = Instantiate(textBubblePrefab, null);
-            textComponent = activeBubble.GetComponentInChildren<TextMeshProUGUI>();
-        }
+        if (instance == null) instance = this;
+        else Destroy(gameObject);
 
+        FindCanvas();
+    }
+
+    private void FindCanvas()
+    {
+        targetCanvas = FindFirstObjectByType<Canvas>();
+        if (targetCanvas != null)
+        {
+            canvasTransform = targetCanvas.transform;
+            ApplyCanvasDistance();
+        }
+    }
+
+    private void ApplyCanvasDistance()
+    {
+        if (targetCanvas == null) return;
+
+        if (targetCanvas.renderMode == RenderMode.WorldSpace)
+        {
+            if (Camera.main != null && targetCanvas.transform.parent != Camera.main.transform)
+            {
+                targetCanvas.transform.SetParent(Camera.main.transform);
+            }
+
+            targetCanvas.transform.localPosition = new Vector3(0, yOffset * 0.001f, canvasDistance);
+            targetCanvas.transform.localScale = new Vector3(0.001f, 0.001f, 0.001f);
+            targetCanvas.transform.localRotation = Quaternion.identity;
+        }
+    }
+
+    private void OnValidate()
+    {
+        ApplyCanvasDistance();
+        if (activeBubble != null) ApplyLayout();
+    }
+
+    private bool InitializePrefab()
+    {
+        if (activeBubble != null) return true;
+        if (canvasTransform == null) FindCanvas();
+        if (textBubblePrefab == null || canvasTransform == null) return false;
+
+        activeBubble = Instantiate(textBubblePrefab, canvasTransform);
+        bubbleRect = activeBubble.GetComponent<RectTransform>();
+
+        bubbleRect.localScale = Vector3.one;
+        bubbleRect.localPosition = Vector3.zero;
+        bubbleRect.localRotation = Quaternion.identity;
+
+        identityText = activeBubble.transform.Find("TextGroup/IdentityName")?.GetComponent<TextMeshProUGUI>();
+        transcriptionText = activeBubble.transform.Find("TextGroup/Transcription")?.GetComponent<TextMeshProUGUI>();
+        arrowIcon = activeBubble.transform.Find("ArrowIcon")?.GetComponent<RectTransform>();
+
+        bubbleRect.anchorMin = new Vector2(0.5f, 0.5f);
+        bubbleRect.anchorMax = new Vector2(0.5f, 0.5f);
+        bubbleRect.pivot = new Vector2(0.5f, 0.5f);
+
+        return true;
+    }
+
+    public void UpdateIdentity(string label)
+    {
+        if (!InitializePrefab()) return;
         activeBubble.SetActive(true);
+        if (identityText != null) identityText.text = label;
+        ApplyLayout();
+    }
 
-        // 2. 텍스트 내용 업데이트
-        if (textComponent != null)
+    public void UpdateTranscription(string text)
+    {
+        if (!InitializePrefab()) return;
+        activeBubble.SetActive(true);
+        if (transcriptionText != null) transcriptionText.text = text;
+        ApplyLayout();
+    }
+
+    public void UpdateArrowLocation(float x, float y, float activity)
+    {
+        if (!InitializePrefab()) return;
+
+        if (arrowIcon != null)
         {
-            textComponent.text = content;
+            arrowIcon.gameObject.SetActive(true);
+
+            arrowTimer = fadeDuration;
+
+            float smoothAngle = Mathf.Atan2(y, x) * Mathf.Rad2Deg;
+            float stepSize = 30f;
+            float snappedAngle = Mathf.Round(smoothAngle / stepSize) * stepSize;
+
+            arrowIcon.localRotation = Quaternion.Euler(0, 0, snappedAngle - 90f);
         }
-        ResetPosition();
     }
-    private void ResetPosition()
+
+    private void Update()
     {
-        if (activeBubble == null) return;
-        Transform cam = Camera.main.transform;
-        activeBubble.transform.position = cam.position + (cam.forward * distance);
+        if (arrowIcon != null && arrowIcon.gameObject.activeSelf)
+        {
+            arrowTimer -= Time.deltaTime;
+
+            if (arrowTimer <= 0)
+            {
+                arrowIcon.gameObject.SetActive(false);
+            }
+        }
+
+        ApplyCanvasDistance();
     }
-    private void LateUpdate()
+
+    private void ApplyLayout()
     {
-        if (activeBubble == null || !activeBubble.activeSelf) return;
+        if (bubbleRect == null) return;
 
-        Transform cam = Camera.main.transform;
+        bubbleRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, boxWidth);
 
-        // 1. 목표 위치 계산 (카메라의 현재 위치/방향 기준)
-        Vector3 targetPos = cam.position + (cam.forward * distance) + (cam.right * offset.x) + (cam.up * offset.y);
-        
-        targetPos += cam.right * offset.x + cam.up * offset.y;
+        Canvas.ForceUpdateCanvases();
+        if (bubbleRect.gameObject.activeInHierarchy)
+        {
+            UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(bubbleRect);
+        }
 
-        // 2. 현재 위치에서 목표 위치로 Lerp (부드러운 추적)
-        activeBubble.transform.position = Vector3.Lerp(activeBubble.transform.position, targetPos, Time.deltaTime * followSpeed);
+        bubbleRect.anchoredPosition = Vector2.zero;
+    }
 
-        // 3. 회전 설정: 항상 카메라와 평행하게 유지 (Billboard)
-        // LookAt보다 카메라의 rotation을 그대로 복사하는 것이 VR에서 더 안정적입니다.
-        activeBubble.transform.rotation = cam.rotation;
+    public void HideText()
+    {
+        if (activeBubble != null) activeBubble.SetActive(false);
     }
 }

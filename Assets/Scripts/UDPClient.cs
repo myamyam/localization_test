@@ -10,7 +10,7 @@ using UnityEngine.Android;
 public class UDPReceiver : MonoBehaviour
 {
     [Header("Network Settings")]
-    public string serverIP = "192.168.0.32"; // PC의 IP (필요시)
+    public string serverIP = "192.168.0.211"; // PC의 IP (필요시)
     public int port = 9090;               // 데이터를 받을 포트
 
     private UdpClient client;
@@ -23,11 +23,9 @@ public class UDPReceiver : MonoBehaviour
 
     void Start()
     {
-        // 서버 모드(포트 열기)로 시작
         remoteEndPoint = new IPEndPoint(IPAddress.Any, port);
         client = new UdpClient(port);
 
-        // 성능을 위해 수신은 별도 스레드에서 진행
         receiveThread = new Thread(new ThreadStart(ReceiveData));
         receiveThread.IsBackground = true;
         receiveThread.Start();
